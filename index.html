@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pomodoro • Flow Timer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='0.9em' font-size='90'%3E%F0%9F%8D%8D%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root{
+      --bg: #0b1020;
+      --fg: #e6e7ee;
+      --muted: #b6b9c6;
+      --acc1: #7c3aed; /* purple */
+      --acc2: #06b6d4; /* cyan */
+      --glass: rgba(255,255,255,0.08);
+      --shadow: 0 10px 35px rgba(0,0,0,0.35);
+      --ring: 18px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--fg); background: radial-gradient(1200px 600px at 10% 10%, #111836 0%, #0b1020 40%, #080b18 100%);
+      display:grid; place-items:center;
+      overflow:hidden;
+    }
+    .grid{
+      width:min(1100px, 96vw); height:min(760px, 96vh);
+      display:grid; grid-template-columns: 1.2fr 1fr; gap:28px; padding:28px;
+    }
+    @media (max-width: 920px){
+      .grid{ grid-template-columns: 1fr; height:auto; overflow:visible; }
+    }
+    .card{
+      background: linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.04));
+      border:1px solid rgba(255,255,255,0.12);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px) saturate(120%);
+      border-radius: 24px; padding: 24px;
+    }
+    .header{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:8px; }
+    .brand{ display:flex; align-items:center; gap:10px; }
+    .brand .logo{ width:34px; height:34px; border-radius:10px; background:
+      conic-gradient(from 210deg, var(--acc1), var(--acc2)); box-shadow: 0 4px 16px rgba(124,58,237,0.35);} 
+    .brand h1{ font-size: clamp(18px, 2vw, 22px); margin:0; letter-spacing:.3px; }
+    .muted{ color: var(--muted); font-size: 13px; }
+
+    /* TIMER */
+    .timer-wrap{ display:grid; grid-template-columns: 1fr; place-items:center; padding: 8px 0 18px }
+    .mode-tabs{ display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 18px }
+    .tab{ padding:10px 14px; border-radius: 999px; cursor:pointer; border:1px solid rgba(255,255,255,.12);
+      color:var(--muted); user-select:none; background:rgba(255,255,255,.04)}
+    .tab.active{ color:var(--fg); background: linear-gradient(135deg, rgba(124,58,237,.25), rgba(6,182,212,.25)); }
+
+    .ring{
+      width:min(420px, 72vw); aspect-ratio:1/1; position:relative; display:grid; place-items:center;
+    }
+    .ring svg{ width:100%; height:100%; transform: rotate(-90deg); }
+    .ring .labels{ position:absolute; inset:0; display:grid; place-items:center; text-align:center; }
+    .time{ font-size: clamp(44px, 10vw, 84px); font-weight:700; letter-spacing:1.2px }
+    .sub{ margin-top:6px; font-size:14px; color:var(--muted) }
+
+    .controls{ display:flex; gap:12px; margin-top:18px; flex-wrap:wrap; justify-content:center }
+    .btn{ padding:12px 16px; border-radius: 12px; border:1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.06); color:var(--fg); cursor:pointer; font-weight:600; letter-spacing:.2px }
+    .btn:active{ transform: translateY(1px) }
+    .btn.primary{ background:linear-gradient(135deg, var(--acc1), var(--acc2)); border:none }
+
+    /* RIGHT: settings and stats */
+    .panel{ display:grid; gap:18px }
+
+    .settings .row{ display:grid; grid-template-columns: 1fr auto; gap:12px; align-items:center; padding:10px 0 }
+    .settings label{ font-size:14px }
+    .number{ display:flex; align-items:center; gap:8px }
+    .number input{ width:68px; padding:10px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); color:var(--fg);
+      text-align:center; font-weight:700 }
+
+    .switch{ position:relative; width:54px; height:30px; background:rgba(255,255,255,.18); border-radius:999px; cursor:pointer; border:1px solid rgba(255,255,255,.18) }
+    .switch i{ position:absolute; top:3px; left:3px; width:24px; height:24px; background:white; border-radius:999px; transition:transform .25s ease; }
+    .switch.on i{ transform: translateX(24px) }
+
+    .stats{ display:grid; grid-template-columns: repeat(3,1fr); gap:14px }
+    @media (max-width: 920px){ .stats{ grid-template-columns: repeat(2,1fr) } }
+    .stat{ padding:16px; border-radius:16px; background: rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12) }
+    .stat .k{ font-size:28px; font-weight:800 }
+    .stat .t{ font-size:12px; color:var(--muted) }
+
+    .footer{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px }
+    .links a{ color:var(--muted); text-decoration:none; margin-right:12px }
+
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <!-- LEFT: Timer -->
+    <section class="card">
+      <div class="header">
+        <div class="brand">
+          <div class="logo"></div>
+          <div>
+            <h1>Flow Timer</h1>
+            <div class="muted">Pomodoro that actually looks good ✨</div>
+          </div>
+        </div>
+        <div>
+          <button class="btn" id="themeToggle" title="Toggle theme">Toggle Theme</button>
+        </div>
+      </div>
+
+      <div class="timer-wrap">
+        <div class="mode-tabs" id="modeTabs"></div>
+
+        <div class="ring">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <defs>
+              <linearGradient id="grad" x1="0" x2="1" y1="0" y2="1">
+                <stop offset="0%" stop-color="var(--acc1)"/>
+                <stop offset="100%" stop-color="var(--acc2)"/>
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="var(--ring)" />
+            <circle id="progress" cx="50" cy="50" r="42" fill="none" stroke="url(#grad)" stroke-linecap="round" stroke-width="var(--ring)" stroke-dasharray="264" stroke-dashoffset="264" />
+          </svg>
+          <div class="labels">
+            <div class="time" id="timeText">25:00</div>
+            <div class="sub" id="subText">Ready</div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button class="btn primary" id="toggleBtn">Start</button>
+          <button class="btn" id="resetBtn">Reset</button>
+          <button class="btn" id="skipBtn">Skip</button>
+        </div>
+        <div class="muted" style="margin-top:10px">Space: start/pause • R: reset • S: skip</div>
+      </div>
+
+      <div class="footer">
+        <div class="muted">Sessions today: <span id="sessionsToday">0</span></div>
+        <div class="links">
+          <a href="#" id="notifyBtn">Enable notifications</a>
+          <a href="#" id="soundBtn">Test sound</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Settings + Stats -->
+    <aside class="panel">
+      <section class="card settings">
+        <div class="header"><h2 style="margin:0;font-size:18px">Settings</h2></div>
+        <div class="row">
+          <label>Focus length (min)</label>
+          <div class="number"><input type="number" id="focusLen" min="1" max="120" value="25"></div>
+        </div>
+        <div class="row">
+          <label>Short break (min)</label>
+          <div class="number"><input type="number" id="shortLen" min="1" max="60" value="5"></div>
+        </div>
+        <div class="row">
+          <label>Long break (min)</label>
+          <div class="number"><input type="number" id="longLen" min="1" max="60" value="15"></div>
+        </div>
+        <div class="row">
+          <label>Long break every</label>
+          <div class="number"><input type="number" id="cycleEvery" min="2" max="12" value="4"></div>
+        </div>
+        <div class="row">
+          <label>Auto-start next session</label>
+          <div class="switch" id="autostart"><i></i></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="header"><h2 style="margin:0;font-size:18px">Today</h2></div>
+        <div class="stats">
+          <div class="stat"><div class="k" id="statFocus">00:00</div><div class="t">Focus time</div></div>
+          <div class="stat"><div class="k" id="statBreak">00:00</div><div class="t">Break time</div></div>
+          <div class="stat"><div class="k" id="statSessions">0</div><div class="t">Completed Pomodoros</div></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <script>
+  ;(() => {
+    // ===== Utilities =====
+    const $ = sel => document.querySelector(sel)
+    const clamp = (n, a, b) => Math.min(Math.max(n, a), b)
+    const fmt = (s) => {
+      const m = Math.floor(s/60).toString().padStart(2,'0');
+      const r = Math.floor(s%60).toString().padStart(2,'0');
+      return `${m}:${r}`
+    }
+
+    // Minimal sound using WebAudio (no external files)
+    let audioCtx; 
+    function beep(){
+      try{
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.connect(g); g.connect(audioCtx.destination);
+        o.type = 'sine'; o.frequency.value = 660; g.gain.value = 0.02;
+        o.start(); setTimeout(()=>{ o.frequency.value = 880 }, 180);
+        setTimeout(()=>{ o.stop() }, 360);
+      }catch(e){/* ignore */}
+    }
+
+    // Notifications
+    const notifyBtn = $('#notifyBtn');
+    notifyBtn.addEventListener('click', async (e)=>{
+      e.preventDefault();
+      if(!('Notification' in window)) return alert('Notifications not supported');
+      if(Notification.permission === 'granted') return alert('Notifications already enabled');
+      await Notification.requestPermission();
+    })
+    const notify = (title, body) => {
+      if(!('Notification' in window)) return;
+      if(Notification.permission === 'granted') new Notification(title, { body });
+    }
+
+    // Theme toggle
+    const themeBtn = $('#themeToggle');
+    const setTheme = (mode) => {
+      if(mode==='light'){
+        document.documentElement.style.setProperty('--bg', '#f6f7fb');
+        document.documentElement.style.setProperty('--fg', '#0f1222');
+        document.documentElement.style.setProperty('--muted', '#475069');
+        document.body.style.background = 'radial-gradient(1200px 600px at 10% 10%, #ffffff 0%, #eef1ff 40%, #e8ecff 100%)';
+      } else {
+        document.documentElement.style.setProperty('--bg', '#0b1020');
+        document.documentElement.style.setProperty('--fg', '#e6e7ee');
+        document.documentElement.style.setProperty('--muted', '#b6b9c6');
+        document.body.style.background = 'radial-gradient(1200px 600px at 10% 10%, #111836 0%, #0b1020 40%, #080b18 100%)';
+      }
+      localStorage.setItem('flowTheme', mode)
+    }
+    themeBtn.addEventListener('click', ()=>{
+      const cur = localStorage.getItem('flowTheme') || 'dark'
+      setTheme(cur==='dark' ? 'light':'dark')
+    })
+
+    // ===== State =====
+    const state = {
+      mode: 'focus', // 'focus' | 'short' | 'long'
+      running: false,
+      secsLeft: 25*60,
+      cycleCount: 0, // completed focus sessions in current cycle
+      today: { focus:0, break:0, sessions:0, date: new Date().toDateString() },
+      settings: { focus:25, short:5, long:15, every:4, autostart:false },
+      tickHandle: null
+    }
+
+    // load persisted
+    const saved = JSON.parse(localStorage.getItem('flowSettings')||'{}')
+    Object.assign(state.settings, saved)
+    $('#focusLen').value = state.settings.focus
+    $('#shortLen').value = state.settings.short
+    $('#longLen').value = state.settings.long
+    $('#cycleEvery').value = state.settings.every
+    if(state.settings.autostart) $('#autostart').classList.add('on')
+
+    const savedTheme = localStorage.getItem('flowTheme') || 'dark';
+    setTheme(savedTheme)
+
+    // today stats
+    const savedToday = JSON.parse(localStorage.getItem('flowToday')||'null')
+    if(savedToday && savedToday.date === state.today.date) state.today = savedToday
+    updateStats()
+
+    // ===== UI Setup =====
+    const modes = [
+      {key:'focus', label:'Focus'},
+      {key:'short', label:'Short Break'},
+      {key:'long', label:'Long Break'}
+    ]
+    const tabs = $('#modeTabs')
+    modes.forEach(m=>{
+      const el = document.createElement('div');
+      el.className = 'tab'; el.textContent = m.label; el.dataset.mode = m.key
+      el.addEventListener('click', ()=> switchMode(m.key, true))
+      tabs.appendChild(el)
+    })
+
+    $('#autostart').addEventListener('click', e=>{
+      e.currentTarget.classList.toggle('on');
+      state.settings.autostart = e.currentTarget.classList.contains('on')
+      persistSettings()
+    })
+
+    ;['focusLen','shortLen','longLen','cycleEvery'].forEach(id=>{
+      $('#'+id).addEventListener('change', (e)=>{
+        const v = clamp(parseInt(e.target.value||0,10), parseInt(e.target.min,10), parseInt(e.target.max,10))
+        e.target.value = v
+        if(id==='focusLen') state.settings.focus = v
+        if(id==='shortLen') state.settings.short = v
+        if(id==='longLen') state.settings.long = v
+        if(id==='cycleEvery') state.settings.every = v
+        persistSettings()
+        if(state.mode==='focus') setTime(v*60)
+        if(state.mode==='short') setTime(v*60)
+        if(state.mode==='long') setTime(v*60)
+        render()
+      })
+    })
+
+    // Controls
+    $('#toggleBtn').addEventListener('click', toggle)
+    $('#resetBtn').addEventListener('click', reset)
+    $('#skipBtn').addEventListener('click', () => completeSession(true))
+    $('#soundBtn').addEventListener('click', (e)=>{ e.preventDefault(); beep() })
+
+    document.addEventListener('keydown', (e)=>{
+      if(e.target.matches('input, textarea')) return
+      if(e.code==='Space'){ e.preventDefault(); toggle() }
+      if(e.key.toLowerCase()==='r'){ reset() }
+      if(e.key.toLowerCase()==='s'){ completeSession(true) }
+    })
+
+    // ===== Functions =====
+    function persistSettings(){ localStorage.setItem('flowSettings', JSON.stringify(state.settings)) }
+    function persistToday(){ localStorage.setItem('flowToday', JSON.stringify(state.today)) }
+
+    function switchMode(mode, manual=false){
+      if(state.running) toggle() // pause when switching
+      state.mode = mode
+      const map = { focus: state.settings.focus, short: state.settings.short, long: state.settings.long }
+      setTime(map[mode]*60)
+      $('#subText').textContent = manual ? 'Ready' : (mode==='focus'?'Time to focus':'Take a breather')
+      render()
+    }
+
+    function setTime(secs){ state.secsLeft = secs }
+
+    function render(){
+      // tabs
+      ;[...tabs.children].forEach(el=>{
+        if(el.dataset.mode===state.mode) el.classList.add('active'); else el.classList.remove('active')
+      })
+      // text
+      $('#timeText').textContent = fmt(state.secsLeft)
+      $('#toggleBtn').textContent = state.running ? 'Pause' : 'Start'
+      // ring progress
+      const total = (state.mode==='focus'?state.settings.focus: state.mode==='short'?state.settings.short: state.settings.long) * 60
+      const frac = 1 - (state.secsLeft / total)
+      const CIRC = 2*Math.PI*42; // r=42
+      $('#progress').setAttribute('stroke-dasharray', CIRC)
+      $('#progress').setAttribute('stroke-dashoffset', (1-frac)*CIRC)
+      $('#sessionsToday').textContent = state.today.sessions
+    }
+
+    function updateStats(){
+      $('#statFocus').textContent = fmt(state.today.focus)
+      $('#statBreak').textContent = fmt(state.today.break)
+      $('#statSessions').textContent = state.today.sessions
+      persistToday()
+    }
+
+    function tick(){
+      if(!state.running) return
+      if(state.secsLeft <= 0){
+        completeSession()
+        return
+      }
+      state.secsLeft -= 1
+      if(state.mode==='focus') state.today.focus += 1; else state.today.break += 1
+      render(); updateStats()
+    }
+
+    function start(){
+      if(state.running) return
+      state.running = true
+      state.tickHandle = setInterval(tick, 1000)
+      $('#subText').textContent = 'In progress…'
+      render()
+    }
+    function pause(){
+      state.running = false
+      clearInterval(state.tickHandle)
+      $('#subText').textContent = 'Paused'
+      render()
+    }
+    function toggle(){ state.running ? pause() : start() }
+
+    function reset(){
+      const map = { focus: state.settings.focus, short: state.settings.short, long: state.settings.long }
+      setTime(map[state.mode]*60)
+      pause(); $('#subText').textContent = 'Ready'; render()
+    }
+
+    function completeSession(skipped=false){
+      pause();
+      beep();
+      const label = state.mode==='focus'? 'Focus finished' : 'Break finished'
+      notify('Flow Timer', label)
+
+      if(state.mode==='focus'){
+        state.today.sessions += skipped?0:1
+        state.cycleCount = (state.cycleCount + 1) % state.settings.every
+        // next is long break if cycle resets, else short break
+        const nextMode = state.cycleCount === 0 ? 'long' : 'short'
+        switchMode(nextMode)
+      } else {
+        switchMode('focus')
+      }
+
+      updateStats();
+      if(state.settings.autostart){ start() } else { $('#subText').textContent = 'Ready' }
+    }
+
+    // Initialize
+    switchMode('focus')
+    render()
+  })()
+  </script>
+</body>
+</html>
